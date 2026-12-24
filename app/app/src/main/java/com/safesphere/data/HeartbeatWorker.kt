@@ -3,6 +3,7 @@ package com.safesphere.data
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.safesphere.ui.screens.AppPrefs
 import retrofit2.HttpException
 import java.io.IOException
 import java.text.SimpleDateFormat
@@ -25,7 +26,9 @@ class HeartbeatWorker(
         val body = HeartbeatRequest(
             deviceId = deviceId,
             timestamp = nowUtcIso(),
-            vpnActive = ProtectionState.isVpnActive(applicationContext)
+            // "Protection on" = the VPN is really running AND the teen has not turned it off or paused it.
+            vpnActive = ProtectionState.isVpnActive(applicationContext) &&
+                    AppPrefs.isProtectionActive(applicationContext)
         )
 
         return try {
