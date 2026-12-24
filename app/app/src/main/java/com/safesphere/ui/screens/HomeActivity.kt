@@ -3,7 +3,10 @@ package com.safesphere.ui.screens
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
+import android.net.VpnService
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -18,6 +21,7 @@ import com.safesphere.ui.charts.TrendLineChartView
 import com.safesphere.ui.charts.WeeklyBarChartView
 import com.safesphere.ui.shield.AnimatedShieldView
 import com.safesphere.ui.shield.ShieldState
+import com.safesphere.vpn.SafeSphereVpnService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,6 +35,10 @@ import kotlinx.coroutines.withContext
  * Chart numbers come ONLY from ChartDataRepository.getWeeklyChartData().
  */
 class HomeActivity : Activity() {
+
+    companion object {
+        private const val REQ_VPN = 201
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val repository by lazy {
@@ -46,6 +54,7 @@ class HomeActivity : Activity() {
     private lateinit var statusCard: LinearLayout
     private lateinit var statusTitle: TextView
     private lateinit var statusSub: TextView
+    private lateinit var fixButton: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,9 +85,13 @@ class HomeActivity : Activity() {
             addView(statusTexts)
             addView(gear)
         }
+        // Shown only when protection is "on" but the VPN is not really running (e.g. the permission step was skipped).
+        fixButton = UiKit.button(this, "Turn on website protection", filled = true) { askVpn() }
+        fixButton.visibility = View.GONE
         statusCard = UiKit.card(this).apply {
             addView(statusRow)
             addView(UiKit.statusPills(ctx).also { UiKit.topMargin(ctx, it, 14) })
+            addView(fixButton.also { UiKit.topMargin(ctx, it, 12) })
         }
         UiKit.topMargin(this, statusCard, 8)
 
@@ -174,6 +187,8 @@ class HomeActivity : Activity() {
 
         if (AppPrefs.getRole(this) == AppPrefs.ROLE_TEEN) {
             Session.ensureVpn(this)   // restart the VPN if the app was killed
+            // The VPN needs a moment to start, so look again shortly.
+            Handler(Looper.getMainLooper()).postDelayed({ if (!isFinishing) updateStatus() }, 1500)
             scope.launch {
                 // Parent unpaired us (server said 401)? Go back to the start.
                 if (!Session.checkTeen(applicationContext)) Session.leaveToWelcome(this@HomeActivity)
@@ -198,7 +213,16 @@ class HomeActivity : Activity() {
         val paused = AppPrefs.isPaused(this)
         val ctx = this
         val dp = { v: Int -> UiKit.dp(ctx, v) }
+        // "On" in the settings, but the website filter (VPN) is not actually running.
+        val vpnMissing = AppPrefs.getRole(this) == AppPrefs.ROLE_TEEN && on && !paused &&
+                !SafeSphereVpnService.isActive()
+        fixButton.visibility = if (vpnMissing) View.VISIBLE else View.GONE
         when {
+            vpnMissing -> {
+                statusTitle.text = "Website protection is off"
+                statusSub.text = "The VPN isn't running yet. Tap below to turn it on."
+                shield.setState(ShieldState.OFF)
+            }
             !on -> {
                 statusTitle.text = "Protection is OFF"
                 statusSub.text = "Turned off with the parent PIN"
@@ -215,13 +239,38 @@ class HomeActivity : Activity() {
                 shield.setState(ShieldState.ON)
             }
         }
-        val good = on && !paused
+        val good = on && !paused && !vpnMissing
         statusCard.background = UiKit.rounded(
             Color.parseColor(if (good) "#E6F8EE" else "#FFEDEB"),
             dp(16).toFloat(),
             Color.parseColor(if (good) "#C6EBD6" else "#F5B8B2"),
             dp(1)
         )
+    }
+
+    /** Shows Android's "Connection request" dialog if needed, then starts the VPN filter. */
+    private fun askVpn() {
+        val intent = VpnService.prepare(this)
+        if (intent != null) startActivityForResult(intent, REQ_VPN) else startVpn()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_VPN) {
+            if (resultCode == RESULT_OK) {
+                startVpn()
+            } else {
+                android.widget.Toast.makeText(
+                    this, "The VPN permission is needed to block harmful sites.", android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    private fun startVpn() {
+        startService(Intent(this, SafeSphereVpnService::class.java).setAction(SafeSphereVpnService.ACTION_START))
+        Handler(Looper.getMainLooper()).postDelayed({ if (!isFinishing) updateStatus() }, 1500)
     }
 
     private fun showData(data: WeeklyChartData) {

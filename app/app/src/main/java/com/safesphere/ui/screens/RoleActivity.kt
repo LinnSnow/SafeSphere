@@ -8,19 +8,30 @@ import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.ScrollView
 
-/** "Who is using this phone?"  Teen -> shows the code.  Parent -> enters the code. */
+/**
+ * FIRST screen of the app: "Who is using this phone?"
+ * Teen or parent -> saves the role -> consent page for that role -> transparency -> code / pairing.
+ * If setup was already finished, this screen jumps straight to Home (teen) or Family (parent).
+ */
 class RoleActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (AppPrefs.isSetupDone(this)) {
+            val home = if (AppPrefs.getRole(this) == AppPrefs.ROLE_PARENT) {
+                FamilyActivity::class.java
+            } else {
+                HomeActivity::class.java
+            }
+            startActivity(Intent(this, home))
+            finish()
+            return
+        }
         val ctx = this
         fun dp(v: Int) = UiKit.dp(ctx, v)
 
-        val back = UiKit.roundIcon(ctx, "←", 40, "#E7EEFF", UiKit.INK, 18f).apply {
-            setOnClickListener { finish() }
-        }
         val title = UiKit.text(ctx, "Who is using this phone?", 24f, UiKit.INK, bold = true)
-        UiKit.topMargin(ctx, title, 20)
+        UiKit.topMargin(ctx, title, 32)
         val subtitle = UiKit.text(
             ctx,
             "SafeSphere runs on two phones. The teen's phone shows a 6-digit code, and the parent types it in on theirs.",
@@ -30,18 +41,17 @@ class RoleActivity : Activity() {
 
         val teenCard = roleCard("🙂", "I'm the teen", "This phone will show a pairing code") {
             AppPrefs.setRole(ctx, AppPrefs.ROLE_TEEN)
-            startActivity(Intent(ctx, TeenCodeActivity::class.java))
+            openConsent()
         }
         UiKit.topMargin(ctx, teenCard, 24)
         val parentCard = roleCard("👤", "I'm the parent", "Enter the teen's code to link the phones") {
             AppPrefs.setRole(ctx, AppPrefs.ROLE_PARENT)
-            startActivity(Intent(ctx, PairActivity::class.java))
+            openConsent()
         }
         UiKit.topMargin(ctx, parentCard, 14)
 
         val column = UiKit.vertical(this).apply {
             setPadding(dp(16), dp(8), dp(16), dp(24))
-            addView(back)
             addView(title)
             addView(subtitle)
             addView(teenCard)
@@ -57,6 +67,13 @@ class RoleActivity : Activity() {
         }
         UiKit.padForSystemBars(root)
         setContentView(root)
+    }
+
+    private fun openConsent() {
+        startActivity(
+            Intent(this, WelcomeActivity::class.java)
+                .putExtra(WelcomeActivity.EXTRA_FROM_ROLE, true)
+        )
     }
 
     private fun roleCard(icon: String, title: String, sub: String, onClick: () -> Unit): LinearLayout {

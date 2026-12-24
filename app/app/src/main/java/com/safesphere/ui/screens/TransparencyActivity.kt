@@ -13,7 +13,7 @@ import android.widget.TextView
 /**
  * "What does this app see?" in the Stitch design.
  * Opened from the Shared tab: shows the bottom bar.
- * Opened during first-time setup (EXTRA_ONBOARDING): shows a Continue button to the role screen.
+ * Opened during first-time setup (EXTRA_ONBOARDING): shows a Continue button to the teen's code screen or the parent's pairing screen.
  */
 class TransparencyActivity : Activity() {
 
@@ -53,8 +53,10 @@ class TransparencyActivity : Activity() {
             tv.background = if (on) UiKit.rounded(Color.WHITE, dp(18).toFloat()) else null
             tv.layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f)
         }
-        style(teen, true)
-        style(guardian, false)
+        // Open on the view that matches who is using this phone.
+        val isParent = AppPrefs.getRole(ctx) == AppPrefs.ROLE_PARENT
+        style(teen, !isParent)
+        style(guardian, isParent)
         teen.setOnClickListener { style(teen, true); style(guardian, false) }
         guardian.setOnClickListener { style(teen, false); style(guardian, true) }
         val toggle = LinearLayout(this).apply {
@@ -222,7 +224,11 @@ class TransparencyActivity : Activity() {
                 setBackgroundColor(Color.parseColor(Pal.BG))
                 setPadding(dp(16), dp(4), dp(16), dp(12))
                 addView(UiKit.button(ctx, "Continue  →", filled = true) {
-                    startActivity(Intent(ctx, RoleActivity::class.java))
+                    // Teen -> shows the pairing code.  Parent -> types the code.
+                    val next: Class<*> =
+                        if (AppPrefs.getRole(ctx) == AppPrefs.ROLE_PARENT) PairActivity::class.java
+                        else TeenCodeActivity::class.java
+                    startActivity(Intent(ctx, next))
                 })
             }
         } else {

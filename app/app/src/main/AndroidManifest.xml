@@ -16,14 +16,20 @@
             android:name=".MainActivity"
             android:exported="false" />
 
+        <!-- FIRST screen: "Who is using this phone?" -->
         <activity
-            android:name=".ui.screens.WelcomeActivity"
+            android:name=".ui.screens.RoleActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- SECOND screen: consent page for the chosen role -->
+        <activity
+            android:name=".ui.screens.WelcomeActivity"
+            android:exported="false" />
 
         <activity
             android:name=".ui.screens.HomeActivity"
@@ -35,10 +41,6 @@
 
         <activity
             android:name=".ui.screens.FamilyActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".ui.screens.RoleActivity"
             android:exported="false" />
 
         <activity
